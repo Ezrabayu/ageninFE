@@ -1,0 +1,60 @@
+@import url("https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap");
+@import "tailwindcss";
+
+@tailwind utilities;
+
+/* index.css atau globals.css */
+.hide-scrollbar::-webkit-scrollbar {
+  display: none; /* Chrome, Safari */
+}
+
+.hide-scrollbar {
+  -ms-overflow-style: none; /* IE dan Edge */
+  scrollbar-width: none; /* Firefox */
+}
+
+body {
+  font-family: "Poppins", sans-serif;
+  font-weight: 400;
+  font-size: 13px;
+  font-style: normal;
+  scrollbar-width: thin; /* Firefox */
+  scrollbar-color: #e8e8e8 transparent; /* thumb track */ /* Firefox */
+}
+
+.bg-background-gradient {
+  background: linear-gradient(to bottom, #c3dcf2 10%, #f5f8fe 30%);
+}
+
+.bg-header {
+  background-color: #c3dcf2;
+}
+
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  word-wrap: break-word;
+  background-clip: border-box;
+}
+
+.text-link {
+  color: #306cb8;
+}
+
+.bg-success {
+  background: #3a964e;
+}
+
+.bg-warning {
+  background-color: #dcb35b;
+}
+
+.bg-danger {
+  background-color: #c94b4b;
+}
+
+.downline-icon {
+  transform: rotate(180deg) scaleX(-1);
+}
