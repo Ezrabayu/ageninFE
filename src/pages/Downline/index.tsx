@@ -1,15 +1,16 @@
 // src/pages/Downline.tsx
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import DownlineTable from "../../components/DownlineTable";
 import {
   generateReferralCode,
   type ReferralCode,
 } from "../../services/AuthAPI/generateReferralCode";
-import { getToken, getUserIdFromAuth } from "../../utils/auth";
+import { getReferralCode } from "../../services/AuthAPI/getReferralCode";
 import {
   getUserDownline,
   type DownlineUser,
 } from "../../services/AuthAPI/getUserDownline";
+import { getToken, getUserIdFromAuth } from "../../utils/auth";
 
 const LS_REFERRAL = "referralCode";
 
@@ -25,20 +26,34 @@ export default function Downline() {
   const [dlLoading, setDlLoading] = useState(true);
   const [dlErr, setDlErr] = useState<string | null>(null);
 
-  const referralCode = referral?.userReferralCode ?? "";
-  const hasCode = Boolean(referralCode);
+  const hasCode = Boolean(referral?.userReferralCode);
 
-  // Load referral code from localStorage on mount
+  // 1) On mount: try GET referral code (prioritas), fallback ke cache
   useEffect(() => {
-    const saved = localStorage.getItem(LS_REFERRAL);
-    if (saved) {
+    (async () => {
       try {
-        setReferral(JSON.parse(saved) as ReferralCode);
-      } catch {}
-    }
+        const token = getToken() || undefined;
+        const userId = getUserIdFromAuth();
+        if (!userId) throw new Error("User not logged in.");
+
+        // Try GET from server
+        const data = await getReferralCode(userId, token);
+        setReferral(data);
+        localStorage.setItem(LS_REFERRAL, JSON.stringify(data));
+      } catch (e) {
+        // Kalau tidak ada di server, coba baca dari cache (biar UX enak)
+        const saved = localStorage.getItem(LS_REFERRAL);
+        if (saved) {
+          try {
+            setReferral(JSON.parse(saved) as ReferralCode);
+          } catch {}
+        }
+        // Jangan tampilkan error di sini; banner generate akan muncul kalau memang kosong
+      }
+    })();
   }, []);
 
-  // Fetch downlines on mount
+  // 2) Fetch downlines on mount
   useEffect(() => {
     (async () => {
       setDlLoading(true);
@@ -57,7 +72,7 @@ export default function Downline() {
     })();
   }, []);
 
-  // Generate referral (only when not existing)
+  // 3) Generate referral (only when not existing)
   const handleGenerate = async () => {
     if (hasCode) return;
     setRefLoading(true);
@@ -73,11 +88,10 @@ export default function Downline() {
       localStorage.setItem(LS_REFERRAL, JSON.stringify(res));
     } catch (e) {
       const msg = (e as Error).message || "Gagal generate kode referral";
-      // kalau backend balas "sudah memiliki", jangan tampilkan error merah
+      // kalau backend balas "sudah memiliki", jangan tampilkan error — kartu akan muncul dari GET/cache
       if (!msg.toLowerCase().includes("sudah memiliki")) {
         setRefErr(msg);
       } else {
-        // jika punya cache, gunakan
         const saved = localStorage.getItem(LS_REFERRAL);
         if (saved) {
           try {
@@ -91,28 +105,17 @@ export default function Downline() {
   };
 
   const handleCopy = async () => {
-    if (!referralCode) return;
-    await navigator.clipboard.writeText(referralCode);
+    if (!referral?.userReferralCode) return;
+    await navigator.clipboard.writeText(referral.userReferralCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 3000);
   };
 
-  // Map downlines -> data untuk DownlineTable: { id, name, jumlahKomisi }
-  const tableData = useMemo(
-    () =>
-      (downlines || []).map((d) => ({
-        inviteeUserId: d.inviteeUserId,
-        inviteeUserFullName: d.inviteeUserFullName,
-        inviteeCommissionValue: Number(d.inviteeCommissionValue || 0),
-        // Jika table kamu butuh email/phone, tambahkan props di komponen table-nya.
-      })),
-    [downlines]
-  );
-
   return (
     <div className="mt-2 px-5">
-      {/* Banner generate: tampil HANYA jika belum ada kode */}
-      {!hasCode && (
+      {/* ===== Referral ===== */}
+      {!hasCode ? (
+        // Belum punya → tampilkan banner + tombol generate
         <div className="card bg-gray-50/30 border border-dashed px-4 py-3 rounded-2xl mb-3">
           <p className="text-xs text-sky-950 font-normal mb-2">
             Generate kode untuk dibagikan kepada agen, tiap transaksi akan
@@ -129,10 +132,8 @@ export default function Downline() {
           </button>
           {refErr && <p className="text-red-600 text-xs mt-2">{refErr}</p>}
         </div>
-      )}
-
-      {/* Kartu kode referral: tampil HANYA jika sudah ada */}
-      {hasCode && (
+      ) : (
+        // Sudah punya → tampilkan kartu kode saja
         <div className="card bg-white px-5 py-3 rounded-2xl mb-3 shadow relative">
           <div className="flex flex-row items-center justify-between">
             <div>
@@ -140,7 +141,7 @@ export default function Downline() {
                 Kode Referral
               </p>
               <h1 className="font-bold text-slate-700 text-lg">
-                {referralCode}
+                {referral!.userReferralCode}
               </h1>
               {referral?.userReferralCreatedAt && (
                 <p className="text-[11px] text-gray-500 mt-1">
@@ -169,7 +170,7 @@ export default function Downline() {
         </div>
       )}
 
-      {/* Tabel downline (data dari API) */}
+      {/* ===== Downline Table ===== */}
       <div className="card bg-white text-sky-900 px-2 pb-4 pt-1 rounded-2xl shadow">
         <h3 className="px-3 pt-3 pb-2 text-sky-900 font-semibold">Downline</h3>
         {dlLoading ? (
@@ -178,10 +179,11 @@ export default function Downline() {
           </p>
         ) : dlErr ? (
           <p className="px-3 pb-3 text-sm text-red-600">{dlErr}</p>
-        ) : tableData.length === 0 ? (
+        ) : downlines.length === 0 ? (
           <p className="px-3 pb-3 text-sm text-gray-500">No downline found.</p>
         ) : (
-          <DownlineTable data={tableData} />
+          // DownlineTable kamu sudah disesuaikan untuk menerima objek DownlineUser
+          <DownlineTable data={downlines} />
         )}
       </div>
     </div>
